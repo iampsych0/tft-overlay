@@ -1,0 +1,702 @@
+package com.tftoverlay.app;
+
+import android.annotation.SuppressLint;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ServiceInfo;
+import android.animation.ValueAnimator;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.IBinder;
+import android.text.TextUtils;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.WindowManager;
+import android.net.Uri;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.List;
+
+public class OverlayService extends Service {
+
+    public static final String ACTION_STOP = "com.tftoverlay.app.STOP";
+    private static final String CHANNEL_ID = "overlay";
+    public static final int DEFAULT_BUBBLE_DP = 72;
+    // Same gap from the screen edge as TFT's item column (38px at 2.25x = ~17dp).
+    private static final int EDGE_GAP_DP = 17;
+    public static final int MIN_BUBBLE_DP = 40;
+    public static final int MAX_BUBBLE_DP = 120;
+    private static final float[] ALPHAS = {1.0f, 0.85f, 0.7f, 0.55f};
+
+    private static final int GOLD = Color.parseColor("#E8B64C");
+    private static final int NAVY = Color.parseColor("#1B2A3A");
+    private static final int DARK = Color.parseColor("#121A24");
+    private static final int TEXT = Color.parseColor("#D0D6DE");
+
+    private WindowManager wm;
+    private SharedPreferences prefs;
+
+    private ImageView bubble;
+    private WindowManager.LayoutParams bubbleParams;
+
+    private TextView closeTarget;
+    private WindowManager.LayoutParams closeParams;
+    private boolean closeShown = false;
+
+    private LinearLayout panel;
+    private WindowManager.LayoutParams panelParams;
+    private WebView webView;
+    private TextView siteTitle;
+    private ScrollView siteList;
+    private LinearLayout siteRows;
+    private Sites.Site site;
+    private boolean clearHistoryOnLoad = false;
+    private boolean panelShown = false;
+    private int alphaIndex = 0;
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        prefs = Sites.prefs(this);
+        alphaIndex = prefs.getInt("alpha", 0);
+        prefs.registerOnSharedPreferenceChangeListener(prefListener);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        goForeground();
+        if (bubble == null) createBubble();
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        prefs.unregisterOnSharedPreferenceChangeListener(prefListener);
+        hidePanel();
+        if (closeTarget != null) {
+            wm.removeView(closeTarget);
+            closeTarget = null;
+        }
+        if (bubble != null) {
+            wm.removeView(bubble);
+            bubble = null;
+        }
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Screen rotated: keep windows on screen.
+        if (bubble != null) {
+            clampBubble();
+            wm.updateViewLayout(bubble, bubbleParams);
+        }
+        if (panelShown) {
+            clampPanel();
+            wm.updateViewLayout(panel, panelParams);
+        }
+    }
+
+    // ---------- notification ----------
+
+    private void goForeground() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(
+                CHANNEL_ID, "오버레이 실행 중", NotificationManager.IMPORTANCE_LOW));
+
+        Intent stop = new Intent(this, OverlayService.class).setAction(ACTION_STOP);
+        PendingIntent stopPi = PendingIntent.getService(this, 1, stop,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent openPi = PendingIntent.getActivity(this, 2,
+                new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+
+        Notification n = new Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("롤체 오버레이 실행 중")
+                .setContentText("버튼을 눌러 메타 덱을 확인하세요")
+                .setContentIntent(openPi)
+                .addAction(new Notification.Action.Builder(null, "종료", stopPi).build())
+                .setOngoing(true)
+                .build();
+
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(1, n);
+        }
+    }
+
+    // ---------- bubble ----------
+
+    private void createBubble() {
+        bubble = new ImageView(this);
+        bubble.setImageResource(R.drawable.bubble);
+        // Sticker-shaped image with a transparent background: shown whole, not cropped.
+        bubble.setScaleType(ImageView.ScaleType.FIT_CENTER);
+
+        int size = dp(prefs.getInt("bubbleSize", DEFAULT_BUBBLE_DP));
+        bubbleParams = overlayParams(size, size);
+        // Default: left edge, a little above the middle. That spot had no game UI
+        // in planning, combat, or with the damage panel open.
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        bubbleParams.x = prefs.getInt("bx4", dp(EDGE_GAP_DP));
+        bubbleParams.y = prefs.getInt("by2", (int) (dm.heightPixels * 0.33f));
+        clampBubble();
+
+        bubble.setOnTouchListener(new BubbleListener());
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Touches that start on the bubble are ours, not the back gesture's.
+            bubble.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                    v.setSystemGestureExclusionRects(
+                            java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t))));
+        }
+        createCloseTarget();
+        wm.addView(bubble, bubbleParams);
+    }
+
+    private void clampBubble() {
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        bubbleParams.x = clamp(bubbleParams.x, 0, m.widthPixels - bubbleParams.width);
+        bubbleParams.y = clamp(bubbleParams.y, 0, m.heightPixels - bubbleParams.height);
+    }
+
+    /** Slides the bubble to the nearer side edge so it stays out of the board. */
+    private void snapBubbleToEdge() {
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        int center = bubbleParams.x + bubbleParams.width / 2;
+        // Stay a little off the edge: the system back gesture starts at the screen edge.
+        int gap = dp(EDGE_GAP_DP);
+        int target = center < m.widthPixels / 2 ? gap : m.widthPixels - bubbleParams.width - gap;
+        ValueAnimator anim = ValueAnimator.ofInt(bubbleParams.x, target);
+        anim.setDuration(180);
+        anim.addUpdateListener(a -> {
+            if (bubble == null) return;
+            bubbleParams.x = (int) a.getAnimatedValue();
+            wm.updateViewLayout(bubble, bubbleParams);
+        });
+        anim.start();
+        prefs.edit().putInt("bx4", target).putInt("by2", bubbleParams.y).apply();
+    }
+
+
+    /** Applies a size change made with the slider in the app, while the overlay runs. */
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefListener = (p, key) -> {
+        if (!"bubbleSize".equals(key) || bubble == null) return;
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        boolean onRight = bubbleParams.x + bubbleParams.width / 2 >= m.widthPixels / 2;
+        int size = dp(p.getInt("bubbleSize", DEFAULT_BUBBLE_DP));
+        bubbleParams.width = size;
+        bubbleParams.height = size;
+        bubbleParams.x = onRight ? m.widthPixels - size - dp(EDGE_GAP_DP) : dp(EDGE_GAP_DP);
+        clampBubble();
+        wm.updateViewLayout(bubble, bubbleParams);
+    };
+
+    // ---------- drag-to-close target ----------
+
+    /** Created once, below the bubble, and only made visible while the bubble is dragged. */
+    private void createCloseTarget() {
+        closeTarget = new TextView(this);
+        closeTarget.setText("✕");
+        closeTarget.setTextColor(Color.WHITE);
+        closeTarget.setTextSize(24);
+        closeTarget.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(Color.parseColor("#99000000"));
+        bg.setStroke(dp(2), Color.WHITE);
+        closeTarget.setBackground(bg);
+        closeTarget.setVisibility(View.INVISIBLE);
+        int size = dp(64);
+        closeParams = overlayParams(size, size);
+        // Only a visual target: it must never take touches meant for the game.
+        closeParams.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        closeParams.alpha = 0.8f;
+        positionCloseTarget();
+        wm.addView(closeTarget, closeParams);
+    }
+
+    private void positionCloseTarget() {
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        closeParams.x = (m.widthPixels - closeParams.width) / 2;
+        closeParams.y = m.heightPixels - closeParams.height - dp(24);
+    }
+
+    private void showCloseTarget() {
+        positionCloseTarget();
+        setCloseHighlighted(false);
+        wm.updateViewLayout(closeTarget, closeParams);
+        closeTarget.setVisibility(View.VISIBLE);
+        closeShown = true;
+    }
+
+    private void hideCloseTarget() {
+        if (closeTarget != null) closeTarget.setVisibility(View.INVISIBLE);
+        closeShown = false;
+    }
+
+    /** Re-adds the close target and bubble so they stay above the panel. */
+    private void raiseBubble() {
+        wm.removeView(closeTarget);
+        wm.removeView(bubble);
+        wm.addView(closeTarget, closeParams);
+        wm.addView(bubble, bubbleParams);
+    }
+
+    private boolean isOverCloseTarget() {
+        if (!closeShown) return false;
+        float bx = bubbleParams.x + bubbleParams.width / 2f;
+        float by = bubbleParams.y + bubbleParams.height / 2f;
+        float cx = closeParams.x + closeParams.width / 2f;
+        float cy = closeParams.y + closeParams.height / 2f;
+        return Math.hypot(bx - cx, by - cy) < dp(72);
+    }
+
+    private void setCloseHighlighted(boolean on) {
+        GradientDrawable bg = (GradientDrawable) closeTarget.getBackground();
+        bg.setColor(on ? Color.parseColor("#E53935") : Color.parseColor("#99000000"));
+    }
+
+    // ---------- panel ----------
+
+    private void togglePanel() {
+        if (panelShown) hidePanel(); else showPanel();
+    }
+
+    private void showPanel() {
+        if (panel == null) createPanel();
+        // Sites may have been edited in the app since the panel was last open.
+        Sites.Site cur = Sites.current(this);
+        if (cur != null && (site == null || !cur.url.equals(site.url) || !cur.name.equals(site.name))) {
+            switchSite(cur);
+        }
+        siteList.setVisibility(View.GONE);
+        clampPanel();
+        wm.addView(panel, panelParams);
+        panelShown = true;
+        // Keep the bubble above the panel so it can always be tapped.
+        raiseBubble();
+    }
+
+    private void hidePanel() {
+        if (panelShown && panel != null) {
+            wm.removeView(panel);
+        }
+        panelShown = false;
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void createPanel() {
+        DisplayMetrics m = getResources().getDisplayMetrics();
+
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(DARK);
+        bg.setCornerRadius(dp(10));
+        bg.setStroke(dp(1), GOLD);
+        panel.setBackground(bg);
+        panel.setPadding(dp(2), dp(2), dp(2), dp(2));
+        panel.setClipToOutline(true);
+
+        // Toolbar: drag it to move the panel, tap the site name to switch sites.
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(NAVY);
+        bar.setPadding(dp(8), 0, dp(2), 0);
+
+        siteTitle = new TextView(this);
+        siteTitle.setTextColor(GOLD);
+        siteTitle.setTextSize(13);
+        siteTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        siteTitle.setSingleLine(true);
+        siteTitle.setEllipsize(TextUtils.TruncateAt.END);
+        siteTitle.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(siteTitle, new LinearLayout.LayoutParams(0, dp(34), 1f));
+
+        bar.addView(toolButton("◀", v -> { if (webView.canGoBack()) webView.goBack(); }));
+        bar.addView(toolButton("⟳", v -> webView.reload()));
+        bar.addView(toolButton("⌂", v -> { if (site != null) webView.loadUrl(site.url); }));
+        bar.addView(toolButton("A−", v -> changeTextZoom(-10)));
+        bar.addView(toolButton("A+", v -> changeTextZoom(10)));
+        bar.addView(toolButton("◐", v -> cycleAlpha()));
+        bar.addView(toolButton("✕", v -> hidePanel()));
+        panel.addView(bar, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+
+        // Web content, site list (on top when open) and resize handle
+        FrameLayout content = new FrameLayout(this);
+        webView = new WebView(this);
+        webView.setBackgroundColor(DARK);
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setTextZoom(prefs.getInt("textZoom", 100));
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                if (AdBlock.isAd(req.getUrl())) return AdBlock.empty();
+                return null;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                view.evaluateJavascript(AdBlock.HIDE_JS, null);
+                if (site != null) Sites.setLastPage(OverlayService.this, site, url);
+                if (clearHistoryOnLoad) {
+                    // So ◀ does not jump back to the previous site.
+                    view.clearHistory();
+                    clearHistoryOnLoad = false;
+                }
+            }
+        });
+        content.addView(webView, matchParent());
+
+        siteList = new ScrollView(this);
+        siteList.setBackgroundColor(Color.parseColor("#F2121A24"));
+        siteRows = new LinearLayout(this);
+        siteRows.setOrientation(LinearLayout.VERTICAL);
+        siteList.addView(siteRows);
+        siteList.setVisibility(View.GONE);
+        content.addView(siteList, matchParent());
+
+        TextView resize = new TextView(this);
+        resize.setText("◢");
+        resize.setTextSize(20);
+        resize.setTextColor(GOLD);
+        resize.setGravity(Gravity.BOTTOM | Gravity.END);
+        resize.setPadding(0, 0, dp(2), 0);
+        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(36), dp(36));
+        rlp.gravity = Gravity.BOTTOM | Gravity.END;
+        content.addView(resize, rlp);
+        resize.setOnTouchListener(new ResizeListener());
+
+        panel.addView(content, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Default: over the board, below the shop, clear of the XP button (left)
+        // and the refresh/gold buttons (right).
+        int w = prefs.getInt("pw2", (int) (m.widthPixels * 0.6f));
+        int h = prefs.getInt("ph2", (int) (m.heightPixels * 0.45f));
+        panelParams = overlayParams(w, h);
+        panelParams.x = prefs.getInt("px2", (int) (m.widthPixels * 0.2f));
+        panelParams.y = prefs.getInt("py2", (int) (m.heightPixels * 0.4f));
+        // Lets us notice taps on the game, for the optional auto-collapse.
+        panelParams.flags |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+        panel.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE
+                    && prefs.getBoolean("autoClose", false)
+                    && !isOnBubble(panelParams.x + e.getX(), panelParams.y + e.getY())) {
+                // The tap still reaches the game; we only fold the panel away.
+                hidePanel();
+            }
+            return false;
+        });
+        panelParams.alpha = ALPHAS[alphaIndex];
+
+        Runnable savePos = () ->
+                prefs.edit().putInt("px2", panelParams.x).putInt("py2", panelParams.y).apply();
+        bar.setOnTouchListener(new PanelDragListener(savePos, null));
+        siteTitle.setOnTouchListener(new PanelDragListener(savePos, this::toggleSiteList));
+    }
+
+    private void switchSite(Sites.Site s) {
+        site = s;
+        Sites.setCurrent(this, s);
+        siteTitle.setText(s.name + "  ▾");
+        clearHistoryOnLoad = true;
+        webView.loadUrl(Sites.lastPage(this, s));
+    }
+
+    private void toggleSiteList() {
+        if (siteList.getVisibility() == View.VISIBLE) {
+            siteList.setVisibility(View.GONE);
+            return;
+        }
+        siteRows.removeAllViews();
+        List<Sites.Site> list = Sites.load(this);
+        for (Sites.Site s : list) {
+            boolean current = site != null && s.url.equals(site.url);
+            TextView row = listRow((current ? "✓  " : "     ") + s.name, current ? GOLD : TEXT);
+            row.setOnClickListener(v -> {
+                siteList.setVisibility(View.GONE);
+                if (!current) switchSite(s);
+            });
+            siteRows.addView(row);
+        }
+        TextView manage = listRow("⚙  사이트 추가 / 편집", Color.parseColor("#8FA3B8"));
+        manage.setOnClickListener(v -> {
+            siteList.setVisibility(View.GONE);
+            hidePanel();
+            startActivity(new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        });
+        siteRows.addView(manage);
+        siteList.scrollTo(0, 0);
+        siteList.setVisibility(View.VISIBLE);
+    }
+
+    private TextView listRow(String label, int color) {
+        TextView row = new TextView(this);
+        row.setText(label);
+        row.setTextColor(color);
+        row.setTextSize(15);
+        row.setSingleLine(true);
+        row.setEllipsize(TextUtils.TruncateAt.END);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), 0, dp(14), 0);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+        return row;
+    }
+
+    private boolean isOnBubble(float x, float y) {
+        return x >= bubbleParams.x && x <= bubbleParams.x + bubbleParams.width
+                && y >= bubbleParams.y && y <= bubbleParams.y + bubbleParams.height;
+    }
+
+    private void clampPanel() {
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        panelParams.width = clamp(panelParams.width, Math.min(dp(300), m.widthPixels), m.widthPixels);
+        panelParams.height = clamp(panelParams.height, Math.min(dp(160), m.heightPixels), m.heightPixels);
+        panelParams.x = clamp(panelParams.x, 0, m.widthPixels - panelParams.width);
+        panelParams.y = clamp(panelParams.y, 0, m.heightPixels - panelParams.height);
+    }
+
+    private TextView toolButton(String label, View.OnClickListener l) {
+        TextView b = new TextView(this);
+        b.setText(label);
+        b.setTextColor(TEXT);
+        b.setTextSize(15);
+        b.setGravity(Gravity.CENTER);
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private void changeTextZoom(int delta) {
+        int z = clamp(webView.getSettings().getTextZoom() + delta, 50, 200);
+        webView.getSettings().setTextZoom(z);
+        prefs.edit().putInt("textZoom", z).apply();
+    }
+
+    private void cycleAlpha() {
+        alphaIndex = (alphaIndex + 1) % ALPHAS.length;
+        panelParams.alpha = ALPHAS[alphaIndex];
+        wm.updateViewLayout(panel, panelParams);
+        prefs.edit().putInt("alpha", alphaIndex).apply();
+    }
+
+    // ---------- helpers ----------
+
+    private WindowManager.LayoutParams overlayParams(int w, int h) {
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                w, h,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                // Not focusable: the game keeps keyboard/back focus.
+                // Not touch modal: touches outside our windows go to the game.
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.TOP | Gravity.START;
+        if (Build.VERSION.SDK_INT >= 28) {
+            p.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        return p;
+    }
+
+    private static FrameLayout.LayoutParams matchParent() {
+        return new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    /** Bubble: tap toggles the panel; drag moves it; dropping it on the ✕ target closes the overlay. */
+    private class BubbleListener implements View.OnTouchListener {
+        private final int slop = ViewConfiguration.get(OverlayService.this).getScaledTouchSlop();
+        private float downX, downY;
+        private int startX, startY;
+        private boolean dragging, wasOver;
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    startX = bubbleParams.x;
+                    startY = bubbleParams.y;
+                    dragging = false;
+                    wasOver = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                    if (!dragging && Math.hypot(dx, dy) > slop) {
+                        dragging = true;
+                        showCloseTarget();
+                    }
+                    if (dragging) {
+                        bubbleParams.x = startX + (int) dx;
+                        bubbleParams.y = startY + (int) dy;
+                        boolean over = isOverCloseTarget();
+                        if (over != wasOver) {
+                            setCloseHighlighted(over);
+                            if (over) bubble.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                            wasOver = over;
+                        }
+                        wm.updateViewLayout(bubble, bubbleParams);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (dragging) {
+                        boolean close = isOverCloseTarget();
+                        hideCloseTarget();
+                        if (close) {
+                            // Put the bubble back where the drag began, for next time.
+                            prefs.edit().putInt("bx4", startX).putInt("by2", startY).apply();
+                            stopSelf();
+                            return true;
+                        }
+                        clampBubble();
+                        wm.updateViewLayout(bubble, bubbleParams);
+                        snapBubbleToEdge();
+                    } else if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        togglePanel();
+                    }
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    /** Moves the panel by dragging; a short touch without movement counts as a tap. */
+    private class PanelDragListener implements View.OnTouchListener {
+        private final Runnable onMoved;
+        private final Runnable onTap;
+        private final int slop = ViewConfiguration.get(OverlayService.this).getScaledTouchSlop();
+        private float downX, downY;
+        private int startX, startY;
+        private boolean dragging;
+
+        PanelDragListener(Runnable onMoved, Runnable onTap) {
+            this.onMoved = onMoved;
+            this.onTap = onTap;
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    startX = panelParams.x;
+                    startY = panelParams.y;
+                    dragging = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                    if (!dragging && Math.hypot(dx, dy) > slop) dragging = true;
+                    if (dragging) {
+                        panelParams.x = startX + (int) dx;
+                        panelParams.y = startY + (int) dy;
+                        wm.updateViewLayout(panel, panelParams);
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (dragging) {
+                        clampPanel();
+                        wm.updateViewLayout(panel, panelParams);
+                        onMoved.run();
+                    } else if (onTap != null) {
+                        onTap.run();
+                    }
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    /** Resizes the panel by dragging its bottom-right corner. */
+    private class ResizeListener implements View.OnTouchListener {
+        private float downX, downY;
+        private int startW, startH;
+
+        @SuppressLint("ClickableViewAccessibility")
+        @Override
+        public boolean onTouch(View v, MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    startW = panelParams.width;
+                    startH = panelParams.height;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    panelParams.width = Math.max(dp(300), startW + (int) (e.getRawX() - downX));
+                    panelParams.height = Math.max(dp(160), startH + (int) (e.getRawY() - downY));
+                    wm.updateViewLayout(panel, panelParams);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    clampPanel();
+                    wm.updateViewLayout(panel, panelParams);
+                    prefs.edit().putInt("pw2", panelParams.width).putInt("ph2", panelParams.height).apply();
+                    return true;
+            }
+            return false;
+        }
+    }
+}

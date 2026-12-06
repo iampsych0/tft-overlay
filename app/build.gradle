@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+// Release signing: CI passes the key through environment variables; locally a
+// keystore.properties file outside git can point at it. Without either, the
+// debug key is used (fine for testing, but updates then need a reinstall).
+def ks = new Properties()
+def ksFile = rootProject.file(System.getenv('KEYSTORE_PROPERTIES') ?: 'keystore.properties')
+if (ksFile.exists()) ksFile.withInputStream { ks.load(it) }
+def storeFilePath = System.getenv('KEYSTORE_FILE') ?: ks['storeFile']
+def hasReleaseKey = storeFilePath != null && file(storeFilePath).exists()
+
+// CI sets these from the GitHub run number and repository name.
+def buildNumber = (project.findProperty('buildNumber') ?: '17') as int
+def updateRepo = (project.findProperty('updateRepo') ?: '') as String
+
+android {
+    namespace 'com.tftoverlay.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.tftoverlay.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 100 + buildNumber
+        versionName "1.${buildNumber}"
+        // GitHub "owner/repo" the app checks for new releases; empty = no update check.
+        buildConfigField 'String', 'UPDATE_REPO', "\"${updateRepo}\""
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile file(storeFilePath)
+                storePassword System.getenv('KEYSTORE_PASSWORD') ?: ks['storePassword']
+                keyAlias System.getenv('KEY_ALIAS') ?: ks['keyAlias']
+                keyPassword System.getenv('KEY_PASSWORD') ?: ks['keyPassword']
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+}
