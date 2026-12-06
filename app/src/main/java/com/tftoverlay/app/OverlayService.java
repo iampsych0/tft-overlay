@@ -15,7 +15,9 @@ import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.IBinder;
 import android.text.TextUtils;
@@ -52,6 +54,9 @@ public class OverlayService extends Service {
     private static final float[] ALPHAS = {1.0f, 0.85f, 0.7f, 0.55f};
 
     private static final int GOLD = Color.parseColor("#E8B64C");
+    private static final int FRAME_GOLD = Color.parseColor("#9A7A3A");
+    private static final int BAR_DP = 36;
+    private static final int BUTTON_DP = 28;
     private static final int NAVY = Color.parseColor("#1B2A3A");
     private static final int DARK = Color.parseColor("#121A24");
     private static final int TEXT = Color.parseColor("#D0D6DE");
@@ -75,7 +80,7 @@ public class OverlayService extends Service {
     private Sites.Site site;
     /** Page opened from a toolbar button (item chart, Smeech helper) in place of the chosen site. */
     private Sites.Site special;
-    private TextView itemsButton, smeechButton;
+    private ImageView itemsButton, smeechButton;
     private boolean clearHistoryOnLoad = false;
     private boolean panelShown = false;
     private int alphaIndex = 0;
@@ -345,7 +350,7 @@ public class OverlayService extends Service {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(NAVY);
-        bar.setPadding(dp(8), 0, dp(2), 0);
+        bar.setPadding(dp(8), 0, dp(4), 0);
 
         siteTitle = new TextView(this);
         siteTitle.setTextColor(GOLD);
@@ -354,11 +359,11 @@ public class OverlayService extends Service {
         siteTitle.setSingleLine(true);
         siteTitle.setEllipsize(TextUtils.TruncateAt.END);
         siteTitle.setGravity(Gravity.CENTER_VERTICAL);
-        bar.addView(siteTitle, new LinearLayout.LayoutParams(0, dp(34), 1f));
+        bar.addView(siteTitle, new LinearLayout.LayoutParams(0, dp(BAR_DP), 1f));
 
-        itemsButton = toolButton("⚔", v -> toggleSpecial(Sites.ITEMS));
+        itemsButton = imageButton(R.drawable.btn_items, "아이템 조합표", v -> toggleSpecial(Sites.ITEMS));
         bar.addView(itemsButton);
-        smeechButton = toolButton("🔓", v -> toggleSpecial(Sites.SMEECH));
+        smeechButton = imageButton(R.drawable.btn_smeech, "스미치 해금 도우미", v -> toggleSpecial(Sites.SMEECH));
         bar.addView(smeechButton);
         bar.addView(toolButton("◀", v -> { if (webView.canGoBack()) webView.goBack(); }));
         bar.addView(toolButton("⟳", v -> webView.reload()));
@@ -368,7 +373,7 @@ public class OverlayService extends Service {
         bar.addView(toolButton("◐", v -> cycleAlpha()));
         bar.addView(toolButton("✕", v -> hidePanel()));
         panel.addView(bar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(BAR_DP)));
 
         // Web content, site list (on top when open) and resize handle
         FrameLayout content = new FrameLayout(this);
@@ -477,9 +482,8 @@ public class OverlayService extends Service {
 
     private void setSpecial(Sites.Site page) {
         special = page;
-        int on = Color.parseColor("#3A2F1A");
-        if (itemsButton != null) itemsButton.setBackgroundColor(page == Sites.ITEMS ? on : Color.TRANSPARENT);
-        if (smeechButton != null) smeechButton.setBackgroundColor(page == Sites.SMEECH ? on : Color.TRANSPARENT);
+        if (itemsButton != null) setFramed(itemsButton, page == Sites.ITEMS);
+        if (smeechButton != null) setFramed(smeechButton, page == Sites.SMEECH);
     }
 
     private void toggleSiteList() {
@@ -541,11 +545,59 @@ public class OverlayService extends Service {
         TextView b = new TextView(this);
         b.setText(label);
         b.setTextColor(TEXT);
-        b.setTextSize(15);
+        b.setTextSize(13);
         b.setGravity(Gravity.CENTER);
-        b.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
+        b.setIncludeFontPadding(false);
+        b.setBackground(frame(false));
+        b.setLayoutParams(buttonParams());
         b.setOnClickListener(l);
         return b;
+    }
+
+    private ImageView imageButton(int res, String label, View.OnClickListener l) {
+        ImageView b = new ImageView(this);
+        b.setImageResource(res);
+        b.setScaleType(ImageView.ScaleType.FIT_XY);
+        b.setContentDescription(label);
+        setFramed(b, false);
+        b.setLayoutParams(buttonParams());
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private LinearLayout.LayoutParams buttonParams() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(BUTTON_DP), dp(BUTTON_DP));
+        lp.leftMargin = lp.rightMargin = dp(2);
+        return lp;
+    }
+
+    /** Frames a picture button; the open page's button gets the bright gold ring. */
+    private void setFramed(ImageView b, boolean on) {
+        b.setBackground(frame(on));
+        int in = ring(on) + dp(1);
+        b.setPadding(in, in, in, in);
+    }
+
+    private int ring(boolean on) {
+        return on ? dp(2) : dp(1);
+    }
+
+    /** A TFT item slot: gold ring, black line, dark fill. */
+    private Drawable frame(boolean on) {
+        GradientDrawable gold = new GradientDrawable();
+        gold.setColor(on ? GOLD : FRAME_GOLD);
+        gold.setCornerRadius(dp(3));
+        GradientDrawable black = new GradientDrawable();
+        black.setColor(Color.BLACK);
+        black.setCornerRadius(dp(2));
+        GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {Color.parseColor("#22303F"), Color.parseColor("#141C26")});
+        fill.setCornerRadius(dp(2));
+        LayerDrawable d = new LayerDrawable(new Drawable[] {gold, black, fill});
+        int r = ring(on);
+        d.setLayerInset(1, r, r, r, r);
+        d.setLayerInset(2, r + dp(1), r + dp(1), r + dp(1), r + dp(1));
+        return d;
     }
 
     private void changeTextZoom(int delta) {
