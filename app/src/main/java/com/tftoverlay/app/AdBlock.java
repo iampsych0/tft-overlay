@@ -36,6 +36,8 @@ final class AdBlock {
             "adform.net", "admixer.net", "adkernel.com", "vlitag.com", "adpushup.com",
             "jwpltx.com", "videoo.tv", "exco.com", "ex.co", "minutemedia-prebid.com",
             "mezzomedia.co.kr", "tg360tech.com", "adnmore.co.kr", "cizion.com", "adbinead.com",
+            // OP.GG's own ad loader (js.opgg.beer, css.opgg.beer)
+            "opgg.beer",
             // Site chat widgets (the floating chat button)
             "channel.io", "widget.intercom.io", "js.intercomcdn.com", "intercom.io",
             "client.crisp.chat", "embed.tawk.to", "static.zdassets.com", "zopim.com",
@@ -51,7 +53,9 @@ final class AdBlock {
             // chat buttons, in case the widget comes from the site's own server
             + "#ch-plugin,[id^='ch-plugin'],#channel-talk,[class*='ChannelTalk'],"
             + "#intercom-container,.intercom-lightweight-app,.intercom-launcher,"
-            + "#crisp-chatbox,.crisp-client,#launcher[title*='chat' i]"
+            + "#crisp-chatbox,.crisp-client,#launcher[title*='chat' i],"
+            // BROS.GG promotion banner above the menu
+            + "[class*='topBanner']"
             + "{display:none!important}";
 
     /**
@@ -71,7 +75,10 @@ final class AdBlock {
             // a small button in the lower left/right corner: chat or inquiry button
             + "if(r.width>170||r.height>170)continue;"
             + "if(r.top<H*0.35)continue;if(r.left>160&&W-r.right>160)continue;"
-            + "e.style.setProperty('display','none','important');}}"
+            + "e.style.setProperty('display','none','important');}"
+            // promotion popups (BROS.GG's 치지직 dialog): close them so the page stays tappable
+            + "var d=document.querySelectorAll('dialog[open][aria-labelledby*=\\'promotion\\']');"
+            + "for(var k=0;k<d.length;k++){try{d[k].close();}catch(x){}d[k].style.setProperty('display','none','important');}}"
             + "var t=0;function later(){if(t)return;t=setTimeout(function(){t=0;scan();},1000);}"
             + "scan();setTimeout(scan,1500);setTimeout(scan,4000);"
             + "new MutationObserver(later).observe(document.documentElement,{childList:true,subtree:true});})();";
