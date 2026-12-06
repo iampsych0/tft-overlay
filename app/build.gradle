@@ -21,7 +21,7 @@ android {
         minSdk 26
         targetSdk 35
         versionCode 100 + buildNumber
-        versionName "1.${buildNumber}"
+        versionName "1.${buildNumber}${project.findProperty('versionSuffix') ?: ''}"
         // GitHub "owner/repo" the app checks for new releases; empty = no update check.
         buildConfigField 'String', 'UPDATE_REPO', "\"${updateRepo}\""
     }

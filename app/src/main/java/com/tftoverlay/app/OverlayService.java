@@ -73,6 +73,9 @@ public class OverlayService extends Service {
     private ScrollView siteList;
     private LinearLayout siteRows;
     private Sites.Site site;
+    /** True while the Smeech helper is shown in place of the chosen site. */
+    private boolean inSmeech;
+    private TextView smeechButton;
     private boolean clearHistoryOnLoad = false;
     private boolean panelShown = false;
     private int alphaIndex = 0;
@@ -305,7 +308,7 @@ public class OverlayService extends Service {
         if (panel == null) createPanel();
         // Sites may have been edited in the app since the panel was last open.
         Sites.Site cur = Sites.current(this);
-        if (cur != null && (site == null || !cur.url.equals(site.url) || !cur.name.equals(site.name))) {
+        if (!inSmeech && cur != null && (site == null || !cur.url.equals(site.url) || !cur.name.equals(site.name))) {
             switchSite(cur);
         }
         siteList.setVisibility(View.GONE);
@@ -353,6 +356,8 @@ public class OverlayService extends Service {
         siteTitle.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(siteTitle, new LinearLayout.LayoutParams(0, dp(34), 1f));
 
+        smeechButton = toolButton("🔓", v -> toggleSmeech());
+        bar.addView(smeechButton);
         bar.addView(toolButton("◀", v -> { if (webView.canGoBack()) webView.goBack(); }));
         bar.addView(toolButton("⟳", v -> webView.reload()));
         bar.addView(toolButton("⌂", v -> { if (site != null) webView.loadUrl(site.url); }));
@@ -384,7 +389,7 @@ public class OverlayService extends Service {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                view.evaluateJavascript(AdBlock.HIDE_JS, null);
+                if (!Sites.isBundled(url)) view.evaluateJavascript(AdBlock.HIDE_JS, null);
                 if (site != null) Sites.setLastPage(OverlayService.this, site, url);
                 if (clearHistoryOnLoad) {
                     // So ◀ does not jump back to the previous site.
@@ -444,11 +449,35 @@ public class OverlayService extends Service {
     }
 
     private void switchSite(Sites.Site s) {
-        site = s;
+        setSmeech(false);
         Sites.setCurrent(this, s);
+        showSite(s);
+    }
+
+    private void showSite(Sites.Site s) {
+        site = s;
         siteTitle.setText(s.name + "  ▾");
         clearHistoryOnLoad = true;
         webView.loadUrl(Sites.lastPage(this, s));
+    }
+
+    /** 🔓 shows the Smeech helper; tapping it again returns to the chosen site. */
+    private void toggleSmeech() {
+        siteList.setVisibility(View.GONE);
+        if (inSmeech) {
+            Sites.Site back = Sites.current(this);
+            if (back != null) switchSite(back); else setSmeech(false);
+        } else {
+            setSmeech(true);
+            showSite(Sites.SMEECH);
+        }
+    }
+
+    private void setSmeech(boolean on) {
+        inSmeech = on;
+        if (smeechButton != null) {
+            smeechButton.setBackgroundColor(on ? Color.parseColor("#3A2F1A") : Color.TRANSPARENT);
+        }
     }
 
     private void toggleSiteList() {

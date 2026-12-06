@@ -25,6 +25,18 @@ public final class Sites {
 
     private static final String KEY_SITES = "sites";
     private static final String KEY_CURRENT = "currentSite";
+    private static final String KEY_ITEMS_ADDED = "itemsChartAdded";
+
+    /** The item combination chart bundled with the app. */
+    public static final Site ITEMS = new Site("아이템 조합표", "file:///android_asset/items.html");
+
+    /** BROS.GG's Smeech unlock helper, opened from its own toolbar button. */
+    public static final Site SMEECH = new Site("스미치 해금 도우미", "https://brosgg.com/smeech-helper");
+
+    /** True for pages bundled with the app (no ad blocking needed). */
+    public static boolean isBundled(String url) {
+        return url != null && url.startsWith("file:///android_asset/");
+    }
 
     private Sites() {}
 
@@ -35,6 +47,7 @@ public final class Sites {
     public static List<Site> defaults() {
         List<Site> list = new ArrayList<>();
         list.add(new Site("BROS.GG", "https://brosgg.com/meta"));
+        list.add(ITEMS);
         list.add(new Site("OP.GG TFT", "https://op.gg/ko/tft/meta-trends/comps"));
         list.add(new Site("롤체지지", "https://lolchess.gg/meta"));
         return list;
@@ -52,6 +65,14 @@ public final class Sites {
             }
         } catch (JSONException e) {
             return defaults();
+        }
+        // Lists saved before the item chart existed get it once, after the first site.
+        if (!prefs(c).getBoolean(KEY_ITEMS_ADDED, false)) {
+            boolean has = false;
+            for (Site s : list) has |= s.url.equals(ITEMS.url);
+            if (!has) list.add(Math.min(1, list.size()), ITEMS);
+            save(c, list);
+            prefs(c).edit().putBoolean(KEY_ITEMS_ADDED, true).apply();
         }
         return list;
     }

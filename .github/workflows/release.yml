@@ -19,6 +19,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Refresh item chart data
+        # Keeps the committed data if the sources cannot be read.
+        continue-on-error: true
+        run: python3 tools/gen_items.py
+
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
