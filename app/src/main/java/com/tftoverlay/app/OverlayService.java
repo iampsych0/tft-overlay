@@ -73,9 +73,9 @@ public class OverlayService extends Service {
     private ScrollView siteList;
     private LinearLayout siteRows;
     private Sites.Site site;
-    /** True while the Smeech helper is shown in place of the chosen site. */
-    private boolean inSmeech;
-    private TextView smeechButton;
+    /** Page opened from a toolbar button (item chart, Smeech helper) in place of the chosen site. */
+    private Sites.Site special;
+    private TextView itemsButton, smeechButton;
     private boolean clearHistoryOnLoad = false;
     private boolean panelShown = false;
     private int alphaIndex = 0;
@@ -308,7 +308,7 @@ public class OverlayService extends Service {
         if (panel == null) createPanel();
         // Sites may have been edited in the app since the panel was last open.
         Sites.Site cur = Sites.current(this);
-        if (!inSmeech && cur != null && (site == null || !cur.url.equals(site.url) || !cur.name.equals(site.name))) {
+        if (special == null && cur != null && (site == null || !cur.url.equals(site.url) || !cur.name.equals(site.name))) {
             switchSite(cur);
         }
         siteList.setVisibility(View.GONE);
@@ -356,7 +356,9 @@ public class OverlayService extends Service {
         siteTitle.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(siteTitle, new LinearLayout.LayoutParams(0, dp(34), 1f));
 
-        smeechButton = toolButton("🔓", v -> toggleSmeech());
+        itemsButton = toolButton("⚔", v -> toggleSpecial(Sites.ITEMS));
+        bar.addView(itemsButton);
+        smeechButton = toolButton("🔓", v -> toggleSpecial(Sites.SMEECH));
         bar.addView(smeechButton);
         bar.addView(toolButton("◀", v -> { if (webView.canGoBack()) webView.goBack(); }));
         bar.addView(toolButton("⟳", v -> webView.reload()));
@@ -449,7 +451,7 @@ public class OverlayService extends Service {
     }
 
     private void switchSite(Sites.Site s) {
-        setSmeech(false);
+        setSpecial(null);
         Sites.setCurrent(this, s);
         showSite(s);
     }
@@ -461,23 +463,23 @@ public class OverlayService extends Service {
         webView.loadUrl(Sites.lastPage(this, s));
     }
 
-    /** 🔓 shows the Smeech helper; tapping it again returns to the chosen site. */
-    private void toggleSmeech() {
+    /** ⚔ / 🔓 show the item chart / Smeech helper; tapping again returns to the chosen site. */
+    private void toggleSpecial(Sites.Site page) {
         siteList.setVisibility(View.GONE);
-        if (inSmeech) {
+        if (special == page) {
             Sites.Site back = Sites.current(this);
-            if (back != null) switchSite(back); else setSmeech(false);
+            if (back != null) switchSite(back); else setSpecial(null);
         } else {
-            setSmeech(true);
-            showSite(Sites.SMEECH);
+            setSpecial(page);
+            showSite(page);
         }
     }
 
-    private void setSmeech(boolean on) {
-        inSmeech = on;
-        if (smeechButton != null) {
-            smeechButton.setBackgroundColor(on ? Color.parseColor("#3A2F1A") : Color.TRANSPARENT);
-        }
+    private void setSpecial(Sites.Site page) {
+        special = page;
+        int on = Color.parseColor("#3A2F1A");
+        if (itemsButton != null) itemsButton.setBackgroundColor(page == Sites.ITEMS ? on : Color.TRANSPARENT);
+        if (smeechButton != null) smeechButton.setBackgroundColor(page == Sites.SMEECH ? on : Color.TRANSPARENT);
     }
 
     private void toggleSiteList() {
