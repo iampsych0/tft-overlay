@@ -33,6 +33,10 @@ public final class Sites {
     /** BROS.GG's Smeech unlock helper, opened from its own toolbar button. */
     public static final Site SMEECH = new Site("스미치 해금 도우미", "https://brosgg.com/smeech-helper");
 
+    /** OP.GG's artifact item stats (average place, top-4 rate, best champions). */
+    public static final Site ARTIFACTS = new Site("유물 아이템 통계",
+            "https://op.gg/ko/tft/meta-trends/item?category=artifact");
+
     /** True for pages bundled with the app (no ad blocking needed). */
     public static boolean isBundled(String url) {
         return url != null && url.startsWith("file:///android_asset/");

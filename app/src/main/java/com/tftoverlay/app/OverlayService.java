@@ -78,9 +78,9 @@ public class OverlayService extends Service {
     private ScrollView siteList;
     private LinearLayout siteRows;
     private Sites.Site site;
-    /** Page opened from a toolbar button (item chart, Smeech helper) in place of the chosen site. */
+    /** Page opened from a toolbar button (item chart, Smeech helper, artifact stats) in place of the chosen site. */
     private Sites.Site special;
-    private ImageView itemsButton, smeechButton;
+    private ImageView itemsButton, smeechButton, artifactsButton;
     private boolean clearHistoryOnLoad = false;
     private boolean panelShown = false;
     private int alphaIndex = 0;
@@ -365,6 +365,8 @@ public class OverlayService extends Service {
         bar.addView(itemsButton);
         smeechButton = imageButton(R.drawable.btn_smeech, "스미치 해금 도우미", v -> toggleSpecial(Sites.SMEECH));
         bar.addView(smeechButton);
+        artifactsButton = imageButton(R.drawable.btn_artifacts, "유물 아이템 통계", v -> toggleSpecial(Sites.ARTIFACTS));
+        bar.addView(artifactsButton);
         bar.addView(toolButton("◀", v -> { if (webView.canGoBack()) webView.goBack(); }));
         bar.addView(toolButton("⟳", v -> webView.reload()));
         bar.addView(toolButton("⌂", v -> { if (site != null) webView.loadUrl(site.url); }));
@@ -468,7 +470,7 @@ public class OverlayService extends Service {
         webView.loadUrl(Sites.lastPage(this, s));
     }
 
-    /** ⚔ / 🔓 show the item chart / Smeech helper; tapping again returns to the chosen site. */
+    /** The picture buttons open the item chart, Smeech helper or artifact stats; tapping again returns to the chosen site. */
     private void toggleSpecial(Sites.Site page) {
         siteList.setVisibility(View.GONE);
         if (special == page) {
@@ -484,6 +486,7 @@ public class OverlayService extends Service {
         special = page;
         if (itemsButton != null) setFramed(itemsButton, page == Sites.ITEMS);
         if (smeechButton != null) setFramed(smeechButton, page == Sites.SMEECH);
+        if (artifactsButton != null) setFramed(artifactsButton, page == Sites.ARTIFACTS);
     }
 
     private void toggleSiteList() {
