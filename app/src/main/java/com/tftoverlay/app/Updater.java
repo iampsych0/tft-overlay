@@ -104,6 +104,12 @@ final class Updater {
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                         PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setAppPackageName(a.getPackageName());
+                if (Build.VERSION.SDK_INT >= 31) {
+                    // Once this app has installed itself, Android lets later updates go
+                    // through without its "update this app?" screen.
+                    params.setRequireUserAction(
+                            PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                }
                 sessionId = pi.createSession(params);
                 try (PackageInstaller.Session s = pi.openSession(sessionId)) {
                     HttpURLConnection c = open(r.apkUrl);
