@@ -39,7 +39,9 @@ public class MainActivity extends Activity {
     private LinearLayout siteRows;
     private Button updateButton;
     private Updater.Release pendingRelease;
-    private boolean updateChecked = false;
+    private TextView versionLabel;
+    private boolean checking;
+    private long lastCheck;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,12 +59,15 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
-        TextView version = new TextView(this);
-        version.setText("버전 " + BuildConfig.VERSION_NAME);
-        version.setTextSize(12);
-        version.setTextColor(MUTED);
-        version.setGravity(Gravity.CENTER);
-        root.addView(version);
+        // Version and update status; tap to check again.
+        versionLabel = new TextView(this);
+        versionLabel.setText("버전 " + BuildConfig.VERSION_NAME);
+        versionLabel.setTextSize(12);
+        versionLabel.setTextColor(MUTED);
+        versionLabel.setGravity(Gravity.CENTER);
+        versionLabel.setPadding(0, dp(4), 0, dp(4));
+        if (Updater.enabled()) versionLabel.setOnClickListener(v -> checkForUpdate());
+        root.addView(versionLabel);
 
         // Shown only when GitHub has a newer release.
         updateButton = new Button(this);
@@ -248,15 +253,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (Updater.enabled() && !updateChecked) {
-            updateChecked = true;
-            Updater.check((release, error) -> {
-                if (release == null) return;
-                pendingRelease = release;
-                updateButton.setText("새 버전 " + release.versionName + " 업데이트");
-                updateButton.setEnabled(true);
-                updateButton.setVisibility(View.VISIBLE);
-            });
+        // Check again whenever the app comes back, but not while an update is downloading.
+        boolean downloading = pendingRelease != null && !updateButton.isEnabled();
+        if (Updater.enabled() && !downloading
+                && System.currentTimeMillis() - lastCheck > CHECK_INTERVAL_MS) {
+            checkForUpdate();
         }
         boolean granted = Settings.canDrawOverlays(this);
         permissionButton.setEnabled(!granted);
@@ -340,6 +341,36 @@ public class MainActivity extends Activity {
         b.setOnClickListener(l);
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
         return b;
+    }
+
+    private static final long CHECK_INTERVAL_MS = 30_000;
+
+    private void checkForUpdate() {
+        if (checking) return;
+        checking = true;
+        String current = "버전 " + BuildConfig.VERSION_NAME;
+        versionLabel.setText(current + " · 업데이트 확인 중…");
+        versionLabel.setTextColor(MUTED);
+        Updater.check((release, error) -> {
+            checking = false;
+            lastCheck = System.currentTimeMillis();
+            if (release != null) {
+                pendingRelease = release;
+                versionLabel.setText(current + " · 새 버전 " + release.versionName + " 있어요");
+                versionLabel.setTextColor(GOLD);
+                updateButton.setText("새 버전 " + release.versionName + " 업데이트");
+                updateButton.setEnabled(true);
+                updateButton.setVisibility(View.VISIBLE);
+            } else if (error == null) {
+                pendingRelease = null;
+                updateButton.setVisibility(View.GONE);
+                versionLabel.setText(current + " · 최신 버전이에요 ✓");
+                versionLabel.setTextColor(Color.parseColor("#7FC98A"));
+            } else {
+                versionLabel.setText(current + " · 업데이트 확인 실패 (눌러서 다시 확인)");
+                versionLabel.setTextColor(Color.parseColor("#E07A6B"));
+            }
+        });
     }
 
     private void startUpdate() {
