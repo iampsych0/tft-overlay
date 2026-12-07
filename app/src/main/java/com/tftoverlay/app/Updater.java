@@ -59,7 +59,6 @@ final class Updater {
             try {
                 HttpURLConnection c = open("https://api.github.com/repos/"
                         + BuildConfig.UPDATE_REPO + "/releases/latest");
-                c.setRequestProperty("Accept", "application/vnd.github+json");
                 JSONObject rel = new JSONObject(readAll(c.getInputStream()));
                 String tag = rel.getString("tag_name");
                 Matcher m = Pattern.compile("^v1\\.(\\d+)$").matcher(tag);
@@ -138,7 +137,9 @@ final class Updater {
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         c.setInstanceFollowRedirects(true);
+        // Headers must be set before getResponseCode() connects.
         c.setRequestProperty("User-Agent", "tft-overlay-updater");
+        c.setRequestProperty("Accept", "application/vnd.github+json, application/octet-stream");
         if (c.getResponseCode() / 100 != 2) {
             throw new Exception("HTTP " + c.getResponseCode());
         }
