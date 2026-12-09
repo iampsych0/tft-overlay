@@ -294,12 +294,29 @@ public class OverlayService extends Service {
         return new Rect(0, 0, m.widthPixels, m.heightPixels);
     }
 
-    /** The camera cutout's insets on the screen as it is turned now (empty if none). */
+    /**
+     * The camera cutout's insets on the screen as it is turned now (empty if none), read
+     * from the display itself: the overlay's own window insets can leave the cutout out
+     * (on the Fold8 they missed the camera at the top). A cutout touching the top edge
+     * counts as top, like the game sees it, even in a corner; otherwise the side it
+     * touches.
+     */
     private Rect cutoutInsets() {
-        if (Build.VERSION.SDK_INT < 30) return new Rect();
-        android.graphics.Insets i = wm.getCurrentWindowMetrics().getWindowInsets()
-                .getInsets(WindowInsets.Type.displayCutout());
-        return new Rect(i.left, i.top, i.right, i.bottom);
+        Rect r = new Rect();
+        if (Build.VERSION.SDK_INT < 29) return r;
+        android.view.DisplayCutout c = wm.getDefaultDisplay().getCutout();
+        if (c == null) return r;
+        r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(),
+                c.getSafeInsetBottom());
+        if (r.left + r.top + r.right + r.bottom > 0) return r;
+        Rect s = screenBounds();
+        for (Rect b : c.getBoundingRects()) {
+            if (b.top <= 0) r.top = Math.max(r.top, b.bottom);
+            else if (b.bottom >= s.height()) r.bottom = Math.max(r.bottom, s.height() - b.top);
+            else if (b.left <= 0) r.left = Math.max(r.left, b.right);
+            else if (b.right >= s.width()) r.right = Math.max(r.right, s.width() - b.left);
+        }
+        return r;
     }
 
     /**
