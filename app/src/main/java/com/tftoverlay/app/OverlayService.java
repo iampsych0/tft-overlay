@@ -18,6 +18,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.text.TextUtils;
@@ -27,6 +28,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.net.Uri;
 import android.webkit.WebResourceRequest;
@@ -97,6 +99,7 @@ public class OverlayService extends Service {
         prefs = Sites.prefs(this);
         alphaIndex = prefs.getInt("alpha", 0);
         prefs.registerOnSharedPreferenceChangeListener(prefListener);
+        getSystemService(DisplayManager.class).registerDisplayListener(displayListener, null);
     }
 
     @Override
@@ -110,8 +113,28 @@ public class OverlayService extends Service {
         return START_NOT_STICKY;
     }
 
+    /**
+     * Turning the phone from one landscape side to the other changes no configuration,
+     * but moves the camera cutout to the other edge, and the game's column with it.
+     */
+    private final DisplayManager.DisplayListener displayListener =
+            new DisplayManager.DisplayListener() {
+                @Override
+                public void onDisplayChanged(int displayId) {
+                    // Also fires for refresh-rate changes; only a moved column matters.
+                    if (bubble != null && !bubbleHeld) bubble.post(OverlayService.this::refitBubble);
+                }
+
+                @Override
+                public void onDisplayAdded(int displayId) {}
+
+                @Override
+                public void onDisplayRemoved(int displayId) {}
+            };
+
     @Override
     public void onDestroy() {
+        getSystemService(DisplayManager.class).unregisterDisplayListener(displayListener);
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener);
         hidePanel();
         if (closeTarget != null) {
@@ -132,10 +155,12 @@ public class OverlayService extends Service {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // Screen rotated: keep windows on screen.
+        // Screen rotated, or a foldable folded/unfolded: the game moves its item column,
+        // so the bubble follows it; otherwise it just stays on screen. The new screen size
+        // can arrive a moment after the configuration, hence the second pass.
         if (bubble != null) {
-            clampBubble();
-            wm.updateViewLayout(bubble, bubbleParams);
+            refitBubble();
+            bubble.postDelayed(this::refitBubble, 400);
         }
         if (panelShown) {
             clampPanel();
@@ -187,7 +212,16 @@ public class OverlayService extends Service {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         bubbleParams.x = prefs.getInt("bx4", dp(EDGE_GAP_DP));
         bubbleParams.y = prefs.getInt("by2", (int) (dm.heightPixels * 0.33f));
-        clampBubble();
+        // First start of a version with item-column alignment: a bubble already on the
+        // left side moves into the column, in the slot nearest to where it was.
+        if (!prefs.contains("inColumn")) {
+            ItemColumn.Layout col = column();
+            boolean left = bubbleParams.x + bubbleParams.width / 2 < screenBounds().width() / 2;
+            boolean in = col != null && left && prefs.getBoolean("alignItems", true);
+            prefs.edit().putBoolean("inColumn", in)
+                    .putInt("slotRow", in ? rowFor(col) : DEFAULT_ROW).apply();
+        }
+        if (!fitColumn()) clampBubble();
 
         bubble.setOnTouchListener(new BubbleListener());
         if (Build.VERSION.SDK_INT >= 29) {
@@ -201,39 +235,156 @@ public class OverlayService extends Service {
     }
 
     private void clampBubble() {
-        DisplayMetrics m = getResources().getDisplayMetrics();
-        bubbleParams.x = clamp(bubbleParams.x, 0, m.widthPixels - bubbleParams.width);
-        bubbleParams.y = clamp(bubbleParams.y, 0, m.heightPixels - bubbleParams.height);
+        Rect s = screenBounds();
+        bubbleParams.x = clamp(bubbleParams.x, 0, s.width() - bubbleParams.width);
+        bubbleParams.y = clamp(bubbleParams.y, 0, s.height() - bubbleParams.height);
     }
 
-    /** Slides the bubble to the nearer side edge so it stays out of the board. */
+    /** True while a finger is on the bubble: nothing else moves it then. */
+    private boolean bubbleHeld;
+
+    private void refitBubble() {
+        if (bubble == null || bubbleHeld) return;
+        int x = bubbleParams.x, y = bubbleParams.y, w = bubbleParams.width;
+        if (!fitColumn()) clampBubble();
+        if (x != bubbleParams.x || y != bubbleParams.y || w != bubbleParams.width) {
+            wm.updateViewLayout(bubble, bubbleParams);
+        }
+    }
+
+    // ---------- item column ----------
+
+    /** Slot the bubble goes to by default: the third, under two items. */
+    private static final int DEFAULT_ROW = 2;
+
+    /** The game's item column on the current screen, or null (portrait). */
+    private ItemColumn.Layout column() {
+        Rect s = screenBounds();
+        return ItemColumn.forScreen(s.width(), s.height(), cutoutInsets(),
+                wm.getDefaultDisplay().getRotation());
+    }
+
+    /** The slot nearest to the bubble's current center. */
+    private int rowFor(ItemColumn.Layout col) {
+        int centerY = bubbleParams.y + bubbleParams.height / 2;
+        return col.nearestRow(centerY - col.size / 2);
+    }
+
+    /** Puts the bubble in its saved item slot, sized like a slot. False if it is not in the column. */
+    private boolean fitColumn() {
+        if (!prefs.getBoolean("alignItems", true) || !prefs.getBoolean("inColumn", false)) {
+            return false;
+        }
+        ItemColumn.Layout col = column();
+        if (col == null) return false;
+        bubbleParams.width = col.size;
+        bubbleParams.height = col.size;
+        bubbleParams.x = col.x;
+        bubbleParams.y = col.rowY(prefs.getInt("slotRow", DEFAULT_ROW));
+        clampBubble();
+        return true;
+    }
+
+    /** Full screen size in pixels, system bars and camera cutout included. */
+    private Rect screenBounds() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            return new Rect(wm.getCurrentWindowMetrics().getBounds());
+        }
+        DisplayMetrics m = new DisplayMetrics();
+        wm.getDefaultDisplay().getRealMetrics(m);
+        return new Rect(0, 0, m.widthPixels, m.heightPixels);
+    }
+
+    /**
+     * The camera cutout's insets on the screen as it is turned now (empty if none), read
+     * from the display itself: the overlay's own window insets can leave the cutout out
+     * (on the Fold8 they missed the camera at the top). A cutout touching the top edge
+     * counts as top, like the game sees it, even in a corner; otherwise the side it
+     * touches.
+     */
+    private Rect cutoutInsets() {
+        Rect r = new Rect();
+        if (Build.VERSION.SDK_INT < 29) return r;
+        android.view.DisplayCutout c = wm.getDefaultDisplay().getCutout();
+        if (c == null) return r;
+        r.set(c.getSafeInsetLeft(), c.getSafeInsetTop(), c.getSafeInsetRight(),
+                c.getSafeInsetBottom());
+        if (r.left + r.top + r.right + r.bottom > 0) return r;
+        Rect s = screenBounds();
+        for (Rect b : c.getBoundingRects()) {
+            if (b.top <= 0) r.top = Math.max(r.top, b.bottom);
+            else if (b.bottom >= s.height()) r.bottom = Math.max(r.bottom, s.height() - b.top);
+            else if (b.left <= 0) r.left = Math.max(r.left, b.right);
+            else if (b.right >= s.width()) r.right = Math.max(r.right, s.width() - b.left);
+        }
+        return r;
+    }
+
+    /**
+     * Where the bubble goes when let go: on the left half it drops into the nearest item
+     * slot (when alignment is on); otherwise it slides to the nearer side edge.
+     */
     private void snapBubbleToEdge() {
-        DisplayMetrics m = getResources().getDisplayMetrics();
-        int center = bubbleParams.x + bubbleParams.width / 2;
+        Rect s = screenBounds();
+        boolean left = bubbleParams.x + bubbleParams.width / 2 < s.width() / 2;
+        ItemColumn.Layout col = left && prefs.getBoolean("alignItems", true) ? column() : null;
+        if (col != null) {
+            int row = rowFor(col);
+            prefs.edit().putBoolean("inColumn", true).putInt("slotRow", row).apply();
+            resizeBubble(col.size);
+            animateBubbleTo(col.x, clamp(col.rowY(row), 0, s.height() - col.size));
+            return;
+        }
+        if (prefs.getBoolean("inColumn", false)) {
+            // Out of the column: back to the size chosen in the app.
+            prefs.edit().putBoolean("inColumn", false).apply();
+            resizeBubble(dp(prefs.getInt("bubbleSize", DEFAULT_BUBBLE_DP)));
+        }
         // Stay a little off the edge: the system back gesture starts at the screen edge.
         int gap = dp(EDGE_GAP_DP);
-        int target = center < m.widthPixels / 2 ? gap : m.widthPixels - bubbleParams.width - gap;
-        ValueAnimator anim = ValueAnimator.ofInt(bubbleParams.x, target);
+        int target = left ? gap : s.width() - bubbleParams.width - gap;
+        int y = clamp(bubbleParams.y, 0, s.height() - bubbleParams.height);
+        animateBubbleTo(target, y);
+        prefs.edit().putInt("bx4", target).putInt("by2", y).apply();
+    }
+
+    private void resizeBubble(int size) {
+        bubbleParams.width = size;
+        bubbleParams.height = size;
+        wm.updateViewLayout(bubble, bubbleParams);
+    }
+
+    private void animateBubbleTo(int x, int y) {
+        int x0 = bubbleParams.x, y0 = bubbleParams.y;
+        ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
         anim.setDuration(180);
         anim.addUpdateListener(a -> {
             if (bubble == null) return;
-            bubbleParams.x = (int) a.getAnimatedValue();
+            float f = (float) a.getAnimatedValue();
+            bubbleParams.x = Math.round(x0 + (x - x0) * f);
+            bubbleParams.y = Math.round(y0 + (y - y0) * f);
             wm.updateViewLayout(bubble, bubbleParams);
         });
         anim.start();
-        prefs.edit().putInt("bx4", target).putInt("by2", bubbleParams.y).apply();
     }
-
 
     /** Applies a size change made with the slider in the app, while the overlay runs. */
     private final SharedPreferences.OnSharedPreferenceChangeListener prefListener = (p, key) -> {
-        if (!"bubbleSize".equals(key) || bubble == null) return;
-        DisplayMetrics m = getResources().getDisplayMetrics();
-        boolean onRight = bubbleParams.x + bubbleParams.width / 2 >= m.widthPixels / 2;
+        if (bubble == null) return;
+        if ("alignItems".equals(key)) {
+            // Turned on: a bubble on the left drops into the column; off: back to the edge.
+            snapBubbleToEdge();
+            return;
+        }
+        if (!"bubbleSize".equals(key)) return;
+        // In the item column the slot decides the size.
+        if (p.getBoolean("alignItems", true) && p.getBoolean("inColumn", false)) return;
+        Rect m = screenBounds();
+        boolean onRight = bubbleParams.x + bubbleParams.width / 2 >= m.width() / 2;
         int size = dp(p.getInt("bubbleSize", DEFAULT_BUBBLE_DP));
         bubbleParams.width = size;
         bubbleParams.height = size;
-        bubbleParams.x = onRight ? m.widthPixels - size - dp(EDGE_GAP_DP) : dp(EDGE_GAP_DP);
+        bubbleParams.x = onRight ? m.width() - size - dp(EDGE_GAP_DP) : dp(EDGE_GAP_DP);
         clampBubble();
         wm.updateViewLayout(bubble, bubbleParams);
     };
@@ -666,6 +817,7 @@ public class OverlayService extends Service {
                     startY = bubbleParams.y;
                     dragging = false;
                     wasOver = false;
+                    bubbleHeld = true;
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
@@ -687,6 +839,7 @@ public class OverlayService extends Service {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    bubbleHeld = false;
                     if (dragging) {
                         boolean close = isOverCloseTarget();
                         hideCloseTarget();

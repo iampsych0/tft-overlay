@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -28,6 +29,10 @@ import android.content.pm.PackageInstaller;
 import java.util.List;
 
 public class MainActivity extends Activity {
+
+    /** Shown in the app under the intro; also the release notes of this version. */
+    private static final String PATCH_NOTES =
+            "각 스마트폰 화면 해상도에 맞게 오버레이 버튼이 아이템 크기에 맞춰집니다.";
 
     private static final int GOLD = Color.parseColor("#E8B64C");
     private static final int TEXT = Color.parseColor("#D0D6DE");
@@ -78,16 +83,36 @@ public class MainActivity extends Activity {
         root.addView(updateButton, fullWidth());
 
         TextView desc = new TextView(this);
-        desc.setText("게임 위에 떠 있는 버튼을 누르면 메타 덱 사이트가 열려요.\n\n"
-                + "• 버튼: 탭해서 열기/닫기, 끌어서 옮기기 (놓으면 화면 끝에 붙어요)\n"
-                + "• 버튼을 아래 ✕까지 끌어다 놓으면 종료\n"
-                + "• 창 위쪽 사이트 이름: 탭해서 사이트 바꾸기, 끌어서 창 옮기기\n"
-                + "• 오른쪽 아래 ◢: 끌어서 크기 조절\n"
-                + "• ◐: 투명도, A− / A+: 글씨 크기");
+        desc.setText("게임 위에 떠 있는 버튼을 누르면 메타 덱 사이트가 열려요.");
         desc.setTextSize(14);
         desc.setTextColor(TEXT);
-        desc.setPadding(0, dp(12), 0, dp(16));
+        desc.setPadding(0, dp(12), 0, dp(12));
         root.addView(desc);
+
+        // What changed in this version: a framed box under the intro.
+        TextView notesTitle = new TextView(this);
+        notesTitle.setText("패치노트 · v" + BuildConfig.VERSION_NAME);
+        notesTitle.setTextSize(13);
+        notesTitle.setTextColor(GOLD);
+        notesTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView notesBody = new TextView(this);
+        notesBody.setText(PATCH_NOTES);
+        notesBody.setTextSize(14);
+        notesBody.setTextColor(TEXT);
+        notesBody.setPadding(0, dp(6), 0, 0);
+        LinearLayout notes = new LinearLayout(this);
+        notes.setOrientation(LinearLayout.VERTICAL);
+        notes.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable notesBg = new GradientDrawable();
+        notesBg.setColor(Color.parseColor("#1A2633"));
+        notesBg.setStroke(dp(1), Color.parseColor("#8C6E2E"));
+        notesBg.setCornerRadius(dp(8));
+        notes.setBackground(notesBg);
+        notes.addView(notesTitle);
+        notes.addView(notesBody);
+        LinearLayout.LayoutParams notesLp = fullWidth();
+        notesLp.bottomMargin = dp(16);
+        root.addView(notes, notesLp);
 
         status = new TextView(this);
         status.setTextSize(14);
@@ -130,6 +155,27 @@ public class MainActivity extends Activity {
         autoClose.setOnCheckedChangeListener((b, on) ->
                 Sites.prefs(this).edit().putBoolean("autoClose", on).apply());
         root.addView(autoClose, fullWidth());
+
+        Switch align = new Switch(this);
+        align.setText("아이템 칸에 맞추기");
+        align.setTextColor(TEXT);
+        align.setTextSize(15);
+        align.setPadding(0, dp(12), 0, 0);
+        align.setChecked(Sites.prefs(this).getBoolean("alignItems", true));
+        align.setThumbTintList(new ColorStateList(states,
+                new int[]{GOLD, Color.parseColor("#C9D1DA")}));
+        align.setTrackTintList(new ColorStateList(states,
+                new int[]{Color.parseColor("#8C6E2E"), Color.parseColor("#4A5563")}));
+        align.setOnCheckedChangeListener((b, on) ->
+                Sites.prefs(this).edit().putBoolean("alignItems", on).apply());
+        root.addView(align, fullWidth());
+
+        TextView alignHint = new TextView(this);
+        alignHint.setText("버튼을 왼쪽에 놓으면 게임 아이템 칸 크기·위치에 딱 맞춰져요. "
+                + "폴드를 접거나 펴도 같은 칸으로 따라가요. 오른쪽에 두면 아래 크기 설정을 써요.");
+        alignHint.setTextColor(Color.parseColor("#8A96A3"));
+        alignHint.setTextSize(13);
+        root.addView(alignHint, fullWidth());
 
 
         // Bubble size slider; a running overlay picks the change up right away.
