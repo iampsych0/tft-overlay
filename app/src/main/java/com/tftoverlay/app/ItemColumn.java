@@ -61,6 +61,12 @@ final class ItemColumn {
         }
         // Not measured yet (S series, Flip, other folds): slot size and gap as measured,
         // pushed right by the camera cutout like on the folded Fold8.
+        if (Math.abs(ratio - 2.167f) < 0.04f) {
+            // S25/S26 class, 2340x1080 (measured with the resolution set on a Fold8).
+            if (h < 1150) return new Layout(h, 0.0926f, 0.0657f, 0.1389f, 0.1009f, 0, true);
+            // S25+/Ultra class at WQHD+; measured at 2576x1189, the most the Fold8 showed.
+            return new Layout(h, 0.0849f, 0.0648f, 0.1312f, 0.0942f, 0, true);
+        }
         return new Layout(h, 0.0790f, 0.0210f, 0.1150f, 0.0830f, cutoutLeft, false);
     }
 }
