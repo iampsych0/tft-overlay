@@ -61,6 +61,10 @@ final class ItemColumn {
         }
         // Not measured yet (S series, Flip, other folds): slot size and gap as measured,
         // pushed right by the camera cutout like on the folded Fold8.
+        if (Math.abs(ratio - 1.110f) < 0.04f) {
+            // Fold7 unfolded, 2184x1968 (resolution set on a Fold8).
+            return new Layout(h, 0.0788f, 0.0600f, 0.1113f, 0.0813f, 0, true);
+        }
         if (ratio > 2.1f && ratio < 2.45f) {
             // Long phones: S25/S26 at 2340x1080 and Flip/Fold covers at 2520x1080 measured
             // the same (resolution set on a Fold8): the column follows the height alone.
