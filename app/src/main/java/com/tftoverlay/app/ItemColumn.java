@@ -52,9 +52,10 @@ final class ItemColumn {
      *
      * @param w, h full screen size in pixels (landscape: w > h)
      * @param cut  the display cutout's insets on this screen, as it is turned now
+     * @param rotation the display's rotation now (Surface.ROTATION_*)
      * @return the column's geometry, or null in portrait (the game runs in landscape)
      */
-    static Layout forScreen(int w, int h, android.graphics.Rect cut) {
+    static Layout forScreen(int w, int h, android.graphics.Rect cut, int rotation) {
         if (w <= h) return null;
         float ratio = (float) w / h;
         // Galaxy Z Fold8 (Wide), folded: cover screen 1972 x 1248. Measured at x 131 with
@@ -64,9 +65,13 @@ final class ItemColumn {
             return new Layout(h, 0.0801f, 0.1050f, 0.1146f, 0.0841f, cut.left - side, cut.top, true);
         }
         // Galaxy Z Fold8 (Wide), unfolded: main screen 2448 x 1848. First slot at y 206
-        // with the camera at the bottom, 302 with it at the top (96px inset).
+        // with the camera at the bottom, 302 with it at the top right. That camera sits
+        // under the screen: the system gives the game a 96px cutout at the top in the
+        // screen's natural landscape (rotation 0), but reports no cutout to anyone else.
         if (Math.abs(ratio - 1.325f) < 0.04f) {
-            return new Layout(h, 0.0779f, 0.0206f, 0.1113f, 0.0812f, cut.left, cut.top, true);
+            int top = cut.top > 0 ? cut.top
+                    : rotation == android.view.Surface.ROTATION_0 ? Math.round(h * 96f / 1848f) : 0;
+            return new Layout(h, 0.0779f, 0.0206f, 0.1113f, 0.0812f, cut.left, top, true);
         }
         if (Math.abs(ratio - 1.110f) < 0.04f) {
             // Fold7 unfolded 2184x1968; Fold8 Ultra unfolded 2504x2256 measured the same

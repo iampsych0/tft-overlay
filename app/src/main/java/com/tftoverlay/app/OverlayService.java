@@ -260,7 +260,8 @@ public class OverlayService extends Service {
     /** The game's item column on the current screen, or null (portrait). */
     private ItemColumn.Layout column() {
         Rect s = screenBounds();
-        return ItemColumn.forScreen(s.width(), s.height(), cutoutInsets());
+        return ItemColumn.forScreen(s.width(), s.height(), cutoutInsets(),
+                wm.getDefaultDisplay().getRotation());
     }
 
     /** The slot nearest to the bubble's current center. */
