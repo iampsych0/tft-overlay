@@ -3,6 +3,10 @@ name: Build and release APK
 on:
   push:
     branches: [main]
+    # Web app changes are published by pages.yml and need no new APK.
+    paths-ignore:
+      - 'web/**'
+      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

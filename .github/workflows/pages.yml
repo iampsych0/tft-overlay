@@ -1,0 +1,49 @@
+name: Publish web app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'app/src/main/assets/**'
+      - 'tools/gen_items.py'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refresh item chart data
+        # Keeps the committed data if the sources cannot be read.
+        continue-on-error: true
+        run: python3 tools/gen_items.py
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp -r web/. _site/
+          cp app/src/main/assets/items.html app/src/main/assets/items-data.js _site/
+          # New cache name each deploy, so phones pick up the new files.
+          sed -i "s/tft-helper-v1/tft-helper-${GITHUB_RUN_NUMBER}/" _site/sw.js
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

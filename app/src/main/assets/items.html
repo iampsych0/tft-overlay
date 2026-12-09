@@ -19,6 +19,7 @@
   @media (max-width: 560px) {
     .wrap { flex-direction: column; }
     .detail { position: static; width: 100%; }
+    .detail.inline { margin: -2px 0 2px; border-color: var(--gold); }
   }
 
   /* component picker */
@@ -144,12 +145,22 @@
 
   function select(api) { selected = api; render(); }
 
+  var narrow = window.matchMedia('(max-width: 560px)');
+
   function render() {
     renderPicker();
+    var d = document.getElementById('detail');
+    document.querySelector('.wrap').appendChild(d);   // back to its column before the list is rebuilt
     var v = document.getElementById('view'); v.innerHTML = '';
     renderList(v);
     renderDetail();
+    // Narrow screens: open the description right under the tapped row.
+    var row = v.querySelector('.row.sel');
+    d.classList.toggle('inline', narrow.matches && !!row);
+    if (narrow.matches && row) row.insertAdjacentElement('afterend', d);
   }
+
+  narrow.addEventListener('change', render);
 
   render();
 })();

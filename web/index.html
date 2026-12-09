@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>롤체 도우미</title>
+<meta name="theme-color" content="#121A24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="롤체 도우미">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root { --bg: #121A24; --panel: #1B2A3A; --line: #2A3A4D; --gold: #E8B64C; --frame: #9A7A3A;
+    --text: #D0D6DE; --muted: #8FA3B8; --tab: 58px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, system-ui, "Noto Sans KR", sans-serif; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { padding: calc(env(safe-area-inset-top) + 10px) 16px 8px; background: var(--panel);
+    border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+  header img { width: 30px; height: 30px; border-radius: 7px; background: #fff; }
+  header h1 { margin: 0; font-size: 17px; color: var(--gold); }
+  main { flex: 1; position: relative; min-height: 0; }
+  .page { position: absolute; inset: 0; display: none; }
+  .page.on { display: block; }
+  #items iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+  #sites { overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); }
+  h2 { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 4px 8px; }
+  .card { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 8px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    color: var(--text); text-decoration: none; }
+  .card:active { border-color: var(--gold); }
+  .slot { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 4px; padding: 2px;
+    background: linear-gradient(#22303f, #141c26); border: 1px solid #000; box-shadow: 0 0 0 1px var(--frame);
+    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; color: var(--gold); }
+  .slot img { width: 100%; height: 100%; display: block; }
+  .card b { display: block; font-size: 15px; }
+  .card span { display: block; font-size: 12px; color: var(--muted); }
+  .card .go { margin-left: auto; color: var(--muted); font-size: 18px; }
+  .note { font-size: 12px; color: var(--muted); margin: 14px 4px; }
+  nav { display: flex; background: var(--panel); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; height: var(--tab); border: 0; background: none; color: var(--muted);
+    font: inherit; font-size: 12px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 3px; }
+  nav button img { width: 26px; height: 26px; border-radius: 3px; border: 1px solid #000;
+    box-shadow: 0 0 0 1px var(--frame); opacity: .7; }
+  nav button .ic { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+    font-size: 18px; border-radius: 3px; border: 1px solid #000; box-shadow: 0 0 0 1px var(--frame);
+    background: linear-gradient(#22303f, #141c26); opacity: .7; }
+  nav button.on { color: var(--gold); }
+  nav button.on img, nav button.on .ic { opacity: 1; box-shadow: 0 0 0 2px var(--gold); }
+  #install { display: none; margin: 0 4px 12px; padding: 10px 12px; border-radius: 10px;
+    background: #2a2414; border: 1px solid var(--frame); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icons/icon-192.png" alt="">
+  <h1>롤체 도우미</h1>
+</header>
+<main>
+  <section class="page on" id="items">
+    <iframe src="items.html" title="아이템 조합표"></iframe>
+  </section>
+  <section class="page" id="sites">
+    <div id="install">📲 사파리 아래쪽 <b>공유 버튼 → 홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요.</div>
+    <h2>도구</h2>
+    <a class="card" href="https://brosgg.com/smeech-helper" target="_blank" rel="noopener">
+      <div class="slot"><img src="icons/smeech.png" alt=""></div>
+      <div><b>스미치 해금 도우미</b><span>BROS.GG</span></div><div class="go">›</div></a>
+    <a class="card" href="https://op.gg/ko/tft/meta-trends/item?category=artifact" target="_blank" rel="noopener">
+      <div class="slot"><img src="icons/artifacts.png" alt=""></div>
+      <div><b>유물 아이템 통계</b><span>OP.GG · 평균 순위, 추천 챔피언</span></div><div class="go">›</div></a>
+    <h2>메타 덱</h2>
+    <a class="card" href="https://brosgg.com/meta" target="_blank" rel="noopener">
+      <div class="slot">B</div><div><b>BROS.GG</b><span>메타 추천 덱</span></div><div class="go">›</div></a>
+    <a class="card" href="https://op.gg/ko/tft/meta-trends/comps" target="_blank" rel="noopener">
+      <div class="slot">OP</div><div><b>OP.GG TFT</b><span>덱 티어리스트</span></div><div class="go">›</div></a>
+    <a class="card" href="https://lolchess.gg/meta" target="_blank" rel="noopener">
+      <div class="slot">롤</div><div><b>롤체지지</b><span>메타 덱</span></div><div class="go">›</div></a>
+    <p class="note">사이트는 새 창으로 열려요. 다 보면 위쪽 "완료"나 ✕를 눌러 돌아오면 돼요.</p>
+  </section>
+</main>
+<nav>
+  <button class="on" data-page="items"><img src="icons/items.png" alt="">아이템 조합표</button>
+  <button data-page="sites"><span class="ic">🔗</span>사이트</button>
+</nav>
+<script>
+  document.querySelectorAll('nav button').forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      document.querySelectorAll('.page').forEach(function (p) { p.classList.toggle('on', p.id === b.dataset.page); });
+    };
+  });
+  // Tip for iPhone/iPad Safari when not yet added to the home screen.
+  var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = window.navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  if (ios && !standalone) document.getElementById('install').style.display = 'block';
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
