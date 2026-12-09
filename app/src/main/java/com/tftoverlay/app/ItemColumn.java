@@ -64,9 +64,9 @@ final class ItemColumn {
         if (ratio > 2.1f && ratio < 2.45f) {
             // Long phones: S25/S26 at 2340x1080 and Flip/Fold covers at 2520x1080 measured
             // the same (resolution set on a Fold8): the column follows the height alone.
-            if (h < 1150) return new Layout(h, 0.0926f, 0.0657f, 0.1389f, 0.1009f, 0, true);
+            if (h < 1150) return new Layout(h, 0.0972f, 0.0630f, 0.1361f, 0.1009f, 0, true);
             // S25+/Ultra class at WQHD+; measured at 2576x1189, the most the Fold8 showed.
-            return new Layout(h, 0.0849f, 0.0648f, 0.1312f, 0.0942f, 0, true);
+            return new Layout(h, 0.0900f, 0.0622f, 0.1287f, 0.0942f, 0, true);
         }
         return new Layout(h, 0.0790f, 0.0210f, 0.1150f, 0.0830f, cutoutLeft, false);
     }
