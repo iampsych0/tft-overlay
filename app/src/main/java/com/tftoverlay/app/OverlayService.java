@@ -18,6 +18,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.text.TextUtils;
@@ -98,6 +99,7 @@ public class OverlayService extends Service {
         prefs = Sites.prefs(this);
         alphaIndex = prefs.getInt("alpha", 0);
         prefs.registerOnSharedPreferenceChangeListener(prefListener);
+        getSystemService(DisplayManager.class).registerDisplayListener(displayListener, null);
     }
 
     @Override
@@ -111,8 +113,28 @@ public class OverlayService extends Service {
         return START_NOT_STICKY;
     }
 
+    /**
+     * Turning the phone from one landscape side to the other changes no configuration,
+     * but moves the camera cutout to the other edge, and the game's column with it.
+     */
+    private final DisplayManager.DisplayListener displayListener =
+            new DisplayManager.DisplayListener() {
+                @Override
+                public void onDisplayChanged(int displayId) {
+                    // Also fires for refresh-rate changes; only a moved column matters.
+                    if (bubble != null && !bubbleHeld) bubble.post(OverlayService.this::refitBubble);
+                }
+
+                @Override
+                public void onDisplayAdded(int displayId) {}
+
+                @Override
+                public void onDisplayRemoved(int displayId) {}
+            };
+
     @Override
     public void onDestroy() {
+        getSystemService(DisplayManager.class).unregisterDisplayListener(displayListener);
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener);
         hidePanel();
         if (closeTarget != null) {
@@ -218,10 +240,16 @@ public class OverlayService extends Service {
         bubbleParams.y = clamp(bubbleParams.y, 0, s.height() - bubbleParams.height);
     }
 
+    /** True while a finger is on the bubble: nothing else moves it then. */
+    private boolean bubbleHeld;
+
     private void refitBubble() {
-        if (bubble == null) return;
+        if (bubble == null || bubbleHeld) return;
+        int x = bubbleParams.x, y = bubbleParams.y, w = bubbleParams.width;
         if (!fitColumn()) clampBubble();
-        wm.updateViewLayout(bubble, bubbleParams);
+        if (x != bubbleParams.x || y != bubbleParams.y || w != bubbleParams.width) {
+            wm.updateViewLayout(bubble, bubbleParams);
+        }
     }
 
     // ---------- item column ----------
@@ -232,7 +260,7 @@ public class OverlayService extends Service {
     /** The game's item column on the current screen, or null (portrait). */
     private ItemColumn.Layout column() {
         Rect s = screenBounds();
-        return ItemColumn.forScreen(s.width(), s.height(), cutoutLeft());
+        return ItemColumn.forScreen(s.width(), s.height(), cutoutInsets());
     }
 
     /** The slot nearest to the bubble's current center. */
@@ -266,10 +294,12 @@ public class OverlayService extends Service {
         return new Rect(0, 0, m.widthPixels, m.heightPixels);
     }
 
-    private int cutoutLeft() {
-        if (Build.VERSION.SDK_INT < 30) return 0;
-        return wm.getCurrentWindowMetrics().getWindowInsets()
-                .getInsets(WindowInsets.Type.displayCutout()).left;
+    /** The camera cutout's insets on the screen as it is turned now (empty if none). */
+    private Rect cutoutInsets() {
+        if (Build.VERSION.SDK_INT < 30) return new Rect();
+        android.graphics.Insets i = wm.getCurrentWindowMetrics().getWindowInsets()
+                .getInsets(WindowInsets.Type.displayCutout());
+        return new Rect(i.left, i.top, i.right, i.bottom);
     }
 
     /**
@@ -769,6 +799,7 @@ public class OverlayService extends Service {
                     startY = bubbleParams.y;
                     dragging = false;
                     wasOver = false;
+                    bubbleHeld = true;
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
@@ -790,6 +821,7 @@ public class OverlayService extends Service {
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    bubbleHeld = false;
                     if (dragging) {
                         boolean close = isOverCloseTarget();
                         hideCloseTarget();
