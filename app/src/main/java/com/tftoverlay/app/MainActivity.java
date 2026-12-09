@@ -131,6 +131,27 @@ public class MainActivity extends Activity {
                 Sites.prefs(this).edit().putBoolean("autoClose", on).apply());
         root.addView(autoClose, fullWidth());
 
+        Switch align = new Switch(this);
+        align.setText("아이템 칸에 맞추기");
+        align.setTextColor(TEXT);
+        align.setTextSize(15);
+        align.setPadding(0, dp(12), 0, 0);
+        align.setChecked(Sites.prefs(this).getBoolean("alignItems", true));
+        align.setThumbTintList(new ColorStateList(states,
+                new int[]{GOLD, Color.parseColor("#C9D1DA")}));
+        align.setTrackTintList(new ColorStateList(states,
+                new int[]{Color.parseColor("#8C6E2E"), Color.parseColor("#4A5563")}));
+        align.setOnCheckedChangeListener((b, on) ->
+                Sites.prefs(this).edit().putBoolean("alignItems", on).apply());
+        root.addView(align, fullWidth());
+
+        TextView alignHint = new TextView(this);
+        alignHint.setText("버튼을 왼쪽에 놓으면 게임 아이템 칸 크기·위치에 딱 맞춰져요. "
+                + "폴드를 접거나 펴도 같은 칸으로 따라가요. 오른쪽에 두면 아래 크기 설정을 써요.");
+        alignHint.setTextColor(Color.parseColor("#8A96A3"));
+        alignHint.setTextSize(13);
+        root.addView(alignHint, fullWidth());
+
 
         // Bubble size slider; a running overlay picks the change up right away.
         int savedSize = Sites.prefs(this).getInt("bubbleSize", OverlayService.DEFAULT_BUBBLE_DP);
