@@ -39,6 +39,9 @@ public final class Sites {
     /** Bundled chart: artifact item -> recommended champions (data from BROS.GG). */
     public static final Site ARTIFACTS = new Site("유물 추천 챔피언", "file:///android_asset/artifacts.html");
 
+    /** Bundled chart: OP.GG's augment tiers (OP to D) for the current patch. */
+    public static final Site AUGMENTS = new Site("증강 티어", "file:///android_asset/augments.html");
+
     /** True for pages bundled with the app (no ad blocking needed). */
     public static boolean isBundled(String url) {
         return url != null && url.startsWith("file:///android_asset/");

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>증강 티어</title>
+<style>
+  :root {
+    --bg: #121A24; --panel: #1B2A3A; --line: #2A3A4D; --gold: #E8B64C;
+    --text: #D0D6DE; --muted: #8FA3B8;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.45 system-ui, "Noto Sans KR", sans-serif; }
+  .top { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 8px 6px;
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center; border-bottom: 1px solid var(--line); }
+  .search { flex: 1 1 140px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 14px; }
+  .filters { display: flex; gap: 4px; flex-wrap: wrap; }
+  .filter { height: 32px; padding: 0 9px; border-radius: 6px; border: 2px solid var(--line);
+    background: var(--panel); color: var(--text); font-weight: 700; font-size: 13px; white-space: nowrap; }
+  .filter.on { border-color: var(--gold); color: var(--gold); }
+
+  .tier { display: flex; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  .badge { position: sticky; top: var(--top, 52px); align-self: flex-start; flex: 0 0 34px; height: 34px; border-radius: 6px; display: flex; align-items: center;
+    justify-content: center; font-weight: 900; font-size: 15px; color: #10161E; }
+  .augs { flex: 1; min-width: 0; display: grid; gap: 4px;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .aug { display: flex; align-items: center; gap: 6px; padding: 3px 6px 3px 3px; border-radius: 6px;
+    background: var(--panel); min-width: 0; border: 1px solid transparent; }
+  .aug.on { border-color: var(--gold); }
+  .aug img, .aug .noimg { width: 30px; height: 30px; border-radius: 5px; border: 2px solid; flex: 0 0 auto;
+    display: block; object-fit: cover; }
+  .aug .noimg { background: var(--line); }
+  .aug span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .sheet { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 3; background: #0B1118F2;
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: none; }
+  .sheet.show { display: block; }
+  .sheet b { color: var(--gold); font-size: 14px; }
+  .sheet p { margin: 4px 0 0; white-space: pre-line; }
+  .empty, .foot { color: var(--muted); padding: 8px 12px; }
+  .foot { font-size: 11px; padding-bottom: 120px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <input class="search" id="q" type="search" placeholder="증강 검색" autocomplete="off">
+  <div class="filters" id="filters"></div>
+</div>
+<div id="list"></div>
+<div class="foot" id="foot"></div>
+<div class="sheet" id="sheet"></div>
+<script src="augments-data.js"></script>
+<script>
+(function () {
+  var D = window.AUGMENT_DATA;
+  var TIER_COLOR = { OP: '#FF4E50', S: '#FF9F43', A: '#F6D365', B: '#7BD389', C: '#6EB5FF', D: '#9AA5B1' };
+  // Icon borders: the augment's rarity (실버 / 골드 / 프리즘).
+  var RARITY = { 1: ['실버', '#B8C4CC'], 2: ['골드', '#E8B64C'], 3: ['프리즘', '#D58CFF'] };
+  var rarity = 0, query = '';
+
+  var bar = document.getElementById('filters'), opts = [0, 1, 2, 3];
+  opts.forEach(function (r) {
+    var b = document.createElement('button');
+    b.className = 'filter';
+    b.textContent = r ? RARITY[r][0] : '전체';
+    b.onclick = function () { rarity = r; render(); };
+    bar.appendChild(b);
+  });
+  document.getElementById('q').addEventListener('input', function (e) {
+    query = e.target.value.trim(); render();
+  });
+
+  // Tapping an augment shows its description; tapping it again, or elsewhere, hides it.
+  var sheet = document.getElementById('sheet'), lit;
+  function show(a, el) {
+    if (lit) lit.classList.remove('on');
+    if (lit === el) { lit = null; sheet.classList.remove('show'); return; }
+    lit = el; el.classList.add('on');
+    sheet.innerHTML = '';
+    var b = document.createElement('b'); b.textContent = a.name + ' · ' + a.tier + ' 티어';
+    var p = document.createElement('p'); p.textContent = a.desc;
+    sheet.appendChild(b); sheet.appendChild(p); sheet.classList.add('show');
+  }
+  document.addEventListener('click', function (e) {
+    if (lit && !e.target.closest('.aug')) { lit.classList.remove('on'); lit = null; sheet.classList.remove('show'); }
+  });
+
+  function tile(a) {
+    var el = document.createElement('div'); el.className = 'aug';
+    var img = document.createElement('img');
+    img.src = a.icon; img.alt = a.name; img.loading = 'lazy';
+    img.style.borderColor = (RARITY[a.rarity] || RARITY[2])[1];
+    img.onerror = function () {   // offline and not cached: keep an empty box
+      var s = document.createElement('div'); s.className = 'noimg';
+      s.style.borderColor = img.style.borderColor; img.replaceWith(s);
+    };
+    var name = document.createElement('span'); name.textContent = a.name;
+    el.appendChild(img); el.appendChild(name);
+    el.onclick = function () { show(a, el); };
+    return el;
+  }
+
+  function render() {
+    [].forEach.call(bar.children, function (b, i) { b.classList.toggle('on', opts[i] === rarity); });
+    var list = document.getElementById('list'); list.innerHTML = '';
+    lit = null; sheet.classList.remove('show');
+    var q = query.toLowerCase(), any = false;
+    ['OP', 'S', 'A', 'B', 'C', 'D'].forEach(function (t) {
+      var shown = D.augments.filter(function (a) {
+        return a.tier === t && (!rarity || a.rarity === rarity) &&
+            (!q || a.name.toLowerCase().indexOf(q) >= 0);
+      });
+      if (!shown.length) return;
+      any = true;
+      var row = document.createElement('div'); row.className = 'tier';
+      var badge = document.createElement('div'); badge.className = 'badge';
+      badge.textContent = t; badge.style.background = TIER_COLOR[t];
+      var augs = document.createElement('div'); augs.className = 'augs';
+      shown.forEach(function (a) { augs.appendChild(tile(a)); });
+      row.appendChild(badge); row.appendChild(augs);
+      list.appendChild(row);
+    });
+    if (!any) list.innerHTML = '<div class="empty">찾는 증강이 없어요.</div>';
+  }
+
+  // Keep the tier badges just under the sticky search bar, whose height changes when it wraps.
+  var top = document.querySelector('.top');
+  function fitTop() { document.documentElement.style.setProperty('--top', (top.offsetHeight + 6) + 'px'); }
+  window.addEventListener('resize', fitTop); fitTop();
+
+  document.getElementById('foot').textContent =
+      '시즌 ' + D.set + ' · 패치 ' + D.patch + ' · 데이터: ' + D.source + ' · 증강을 누르면 설명이 나와요.';
+  render();
+})();
+</script>
+</body>
+</html>

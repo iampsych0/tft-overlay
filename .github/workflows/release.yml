@@ -34,6 +34,11 @@ jobs:
         continue-on-error: true
         run: python3 tools/gen_artifacts.py
 
+      - name: Refresh augment tier data
+        # Keeps the committed data if OP.GG cannot be read.
+        continue-on-error: true
+        run: python3 tools/gen_augments.py
+
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

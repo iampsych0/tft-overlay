@@ -59,6 +59,8 @@ public class OverlayService extends Service {
     private static final int FRAME_GOLD = Color.parseColor("#9A7A3A");
     private static final int BAR_DP = 36;
     private static final int BUTTON_DP = 28;
+    /** Narrowest panel: its toolbar (5 picture and 7 tool buttons) still fits. */
+    private static final int MIN_PANEL_DP = 410;
     private static final int NAVY = Color.parseColor("#1B2A3A");
     private static final int DARK = Color.parseColor("#121A24");
     private static final int TEXT = Color.parseColor("#D0D6DE");
@@ -82,7 +84,7 @@ public class OverlayService extends Service {
     private Sites.Site site;
     /** Page opened from a toolbar button (item chart, Smeech helper, artifact stats) in place of the chosen site. */
     private Sites.Site special;
-    private ImageView itemsButton, champsButton, smeechButton, artifactsButton;
+    private ImageView itemsButton, champsButton, smeechButton, artifactsButton, augmentsButton;
     private boolean clearHistoryOnLoad = false;
     private boolean panelShown = false;
     private int alphaIndex = 0;
@@ -518,6 +520,8 @@ public class OverlayService extends Service {
         bar.addView(itemsButton);
         artifactsButton = imageButton(R.drawable.btn_artifacts, "유물 추천 챔피언", v -> toggleSpecial(Sites.ARTIFACTS));
         bar.addView(artifactsButton);
+        augmentsButton = imageButton(R.drawable.btn_augments, "증강 티어", v -> toggleSpecial(Sites.AUGMENTS));
+        bar.addView(augmentsButton);
         smeechButton = imageButton(R.drawable.btn_smeech, "스미치 해금 도우미", v -> toggleSpecial(Sites.SMEECH));
         bar.addView(smeechButton);
         bar.addView(toolButton("◀", v -> { if (webView.canGoBack()) webView.goBack(); }));
@@ -640,6 +644,7 @@ public class OverlayService extends Service {
         if (itemsButton != null) setFramed(itemsButton, page == Sites.ITEMS);
         if (champsButton != null) setFramed(champsButton, page == Sites.CHAMPS);
         if (smeechButton != null) setFramed(smeechButton, page == Sites.SMEECH);
+        if (augmentsButton != null) setFramed(augmentsButton, page == Sites.AUGMENTS);
         if (artifactsButton != null) setFramed(artifactsButton, page == Sites.ARTIFACTS);
     }
 
@@ -692,7 +697,7 @@ public class OverlayService extends Service {
 
     private void clampPanel() {
         DisplayMetrics m = getResources().getDisplayMetrics();
-        panelParams.width = clamp(panelParams.width, Math.min(dp(300), m.widthPixels), m.widthPixels);
+        panelParams.width = clamp(panelParams.width, Math.min(dp(MIN_PANEL_DP), m.widthPixels), m.widthPixels);
         panelParams.height = clamp(panelParams.height, Math.min(dp(160), m.heightPixels), m.heightPixels);
         panelParams.x = clamp(panelParams.x, 0, m.widthPixels - panelParams.width);
         panelParams.y = clamp(panelParams.y, 0, m.heightPixels - panelParams.height);
@@ -928,7 +933,7 @@ public class OverlayService extends Service {
                     startH = panelParams.height;
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    panelParams.width = Math.max(dp(300), startW + (int) (e.getRawX() - downX));
+                    panelParams.width = Math.max(dp(MIN_PANEL_DP), startW + (int) (e.getRawX() - downX));
                     panelParams.height = Math.max(dp(160), startH + (int) (e.getRawY() - downY));
                     wm.updateViewLayout(panel, panelParams);
                     return true;
