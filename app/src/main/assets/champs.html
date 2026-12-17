@@ -38,6 +38,15 @@
   .tip.show { opacity: 1; }
   .empty, .foot { color: var(--muted); padding: 8px 12px; }
   .foot { font-size: 11px; }
+  /* Narrow (portrait) windows: the recommendations go on a second line under the name. */
+  @media (max-width: 330px) {
+    .list { grid-template-columns: 1fr; }
+    .row { flex-wrap: wrap; row-gap: 6px; }
+    .name { flex: 1 1 0; }
+    .items { flex: 0 0 100%; }
+    .costs { flex-wrap: wrap; }
+    .cost { min-width: 0; padding: 0 6px; white-space: nowrap; }
+  }
 </style>
 </head>
 <body>

@@ -512,14 +512,14 @@ public class OverlayService extends Service {
         siteTitle.setGravity(Gravity.CENTER_VERTICAL);
         bar.addView(siteTitle, new LinearLayout.LayoutParams(0, dp(BAR_DP), 1f));
 
-        itemsButton = imageButton(R.drawable.btn_items, "아이템 조합표", v -> toggleSpecial(Sites.ITEMS));
-        bar.addView(itemsButton);
         champsButton = imageButton(R.drawable.btn_champs, "챔피언 추천 아이템", v -> toggleSpecial(Sites.CHAMPS));
         bar.addView(champsButton);
+        itemsButton = imageButton(R.drawable.btn_items, "아이템 조합표", v -> toggleSpecial(Sites.ITEMS));
+        bar.addView(itemsButton);
+        artifactsButton = imageButton(R.drawable.btn_artifacts, "유물 추천 챔피언", v -> toggleSpecial(Sites.ARTIFACTS));
+        bar.addView(artifactsButton);
         smeechButton = imageButton(R.drawable.btn_smeech, "스미치 해금 도우미", v -> toggleSpecial(Sites.SMEECH));
         bar.addView(smeechButton);
-        artifactsButton = imageButton(R.drawable.btn_artifacts, "유물 아이템 통계", v -> toggleSpecial(Sites.ARTIFACTS));
-        bar.addView(artifactsButton);
         bar.addView(toolButton("◀", v -> { if (webView.canGoBack()) webView.goBack(); }));
         bar.addView(toolButton("⟳", v -> webView.reload()));
         bar.addView(toolButton("⌂", v -> { if (site != null) webView.loadUrl(site.url); }));
