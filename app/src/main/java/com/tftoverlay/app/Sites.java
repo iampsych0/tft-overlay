@@ -30,12 +30,17 @@ public final class Sites {
     /** The item combination chart bundled with the app, opened from its own toolbar button. */
     public static final Site ITEMS = new Site("아이템 조합표", "file:///android_asset/items.html");
 
+    /** Recommended items per champion, bundled with the app (data from BROS.GG). */
+    public static final Site CHAMPS = new Site("챔피언 추천 아이템", "file:///android_asset/champs.html");
+
     /** BROS.GG's Smeech unlock helper, opened from its own toolbar button. */
     public static final Site SMEECH = new Site("스미치 해금 도우미", "https://brosgg.com/smeech-helper");
 
-    /** OP.GG's artifact item stats (average place, top-4 rate, best champions). */
-    public static final Site ARTIFACTS = new Site("유물 아이템 통계",
-            "https://op.gg/ko/tft/meta-trends/item?category=artifact");
+    /** Bundled chart: artifact item -> recommended champions (data from BROS.GG). */
+    public static final Site ARTIFACTS = new Site("유물 추천 챔피언", "file:///android_asset/artifacts.html");
+
+    /** Bundled chart: OP.GG's augment tiers (OP to D) for the current patch. */
+    public static final Site AUGMENTS = new Site("증강 티어", "file:///android_asset/augments.html");
 
     /** True for pages bundled with the app (no ad blocking needed). */
     public static boolean isBundled(String url) {

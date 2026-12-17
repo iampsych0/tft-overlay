@@ -32,7 +32,7 @@ public class MainActivity extends Activity {
 
     /** Shown in the app under the intro; also the release notes of this version. */
     private static final String PATCH_NOTES =
-            "각 스마트폰 화면 해상도에 맞게 오버레이 버튼이 아이템 크기에 맞춰집니다.";
+            "챔피언 추천 아이템, 유물 추천 챔피언, 증강 티어 표가 추가되었습니다.";
 
     private static final int GOLD = Color.parseColor("#E8B64C");
     private static final int TEXT = Color.parseColor("#D0D6DE");
