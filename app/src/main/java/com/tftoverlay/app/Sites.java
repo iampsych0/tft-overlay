@@ -30,6 +30,9 @@ public final class Sites {
     /** The item combination chart bundled with the app, opened from its own toolbar button. */
     public static final Site ITEMS = new Site("아이템 조합표", "file:///android_asset/items.html");
 
+    /** Recommended items per champion, bundled with the app (data from BROS.GG). */
+    public static final Site CHAMPS = new Site("챔피언 추천 아이템", "file:///android_asset/champs.html");
+
     /** BROS.GG's Smeech unlock helper, opened from its own toolbar button. */
     public static final Site SMEECH = new Site("스미치 해금 도우미", "https://brosgg.com/smeech-helper");
 

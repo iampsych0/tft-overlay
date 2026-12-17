@@ -82,7 +82,7 @@ public class OverlayService extends Service {
     private Sites.Site site;
     /** Page opened from a toolbar button (item chart, Smeech helper, artifact stats) in place of the chosen site. */
     private Sites.Site special;
-    private ImageView itemsButton, smeechButton, artifactsButton;
+    private ImageView itemsButton, champsButton, smeechButton, artifactsButton;
     private boolean clearHistoryOnLoad = false;
     private boolean panelShown = false;
     private int alphaIndex = 0;
@@ -514,6 +514,8 @@ public class OverlayService extends Service {
 
         itemsButton = imageButton(R.drawable.btn_items, "아이템 조합표", v -> toggleSpecial(Sites.ITEMS));
         bar.addView(itemsButton);
+        champsButton = imageButton(R.drawable.btn_champs, "챔피언 추천 아이템", v -> toggleSpecial(Sites.CHAMPS));
+        bar.addView(champsButton);
         smeechButton = imageButton(R.drawable.btn_smeech, "스미치 해금 도우미", v -> toggleSpecial(Sites.SMEECH));
         bar.addView(smeechButton);
         artifactsButton = imageButton(R.drawable.btn_artifacts, "유물 아이템 통계", v -> toggleSpecial(Sites.ARTIFACTS));
@@ -636,6 +638,7 @@ public class OverlayService extends Service {
     private void setSpecial(Sites.Site page) {
         special = page;
         if (itemsButton != null) setFramed(itemsButton, page == Sites.ITEMS);
+        if (champsButton != null) setFramed(champsButton, page == Sites.CHAMPS);
         if (smeechButton != null) setFramed(smeechButton, page == Sites.SMEECH);
         if (artifactsButton != null) setFramed(artifactsButton, page == Sites.ARTIFACTS);
     }
